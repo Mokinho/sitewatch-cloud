@@ -3,6 +3,8 @@ namespace SiteWatch.Api.Data;
 /// <summary>Accepts the postgresql://user:pass@host/db?sslmode=require URLs that Neon and Render hand out.</summary>
 public static class PostgresUrl
 {
+    public static string? FirstSet(params string?[] values) => values.FirstOrDefault(v => !string.IsNullOrWhiteSpace(v));
+
     public static string? ToNpgsql(string? value)
     {
         if (string.IsNullOrWhiteSpace(value)) return null;

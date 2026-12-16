@@ -355,5 +355,8 @@ public class PostgresUrlTests
         Assert.Contains("SSL Mode=Require", cs);
         Assert.Equal("Host=x;Database=y", SiteWatch.Api.Data.PostgresUrl.ToNpgsql("Host=x;Database=y"));
         Assert.Null(SiteWatch.Api.Data.PostgresUrl.ToNpgsql(" "));
+        // Regression: the empty value from appsettings.json must not win over DATABASE_URL.
+        Assert.Equal("postgresql://x", SiteWatch.Api.Data.PostgresUrl.FirstSet("", "postgresql://x"));
+        Assert.Equal("Host=a", SiteWatch.Api.Data.PostgresUrl.FirstSet("Host=a", "postgresql://x"));
     }
 }

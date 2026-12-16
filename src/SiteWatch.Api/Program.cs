@@ -11,7 +11,10 @@ var builder = WebApplication.CreateBuilder(args);
 var config = builder.Configuration;
 
 // Database: Postgres (Neon) in production, in-memory for local dev and tests.
-var connection = PostgresUrl.ToNpgsql(config.GetConnectionString("Default") ?? config["DATABASE_URL"]);
+// An empty ConnectionStrings:Default in appsettings must not hide DATABASE_URL (Render/Neon).
+var connection = PostgresUrl.ToNpgsql(PostgresUrl.FirstSet(config.GetConnectionString("Default"), config["DATABASE_URL"]));
+if (string.IsNullOrWhiteSpace(connection) && builder.Environment.IsProduction())
+    throw new InvalidOperationException("No database configured. Set DATABASE_URL or ConnectionStrings__Default; the in-memory database loses every account on restart.");
 builder.Services.AddDbContext<AppDbContext>(o =>
 {
     if (string.IsNullOrWhiteSpace(connection)) o.UseInMemoryDatabase(config["Database:InMemoryName"] ?? "sitewatch");
