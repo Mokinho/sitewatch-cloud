@@ -4,6 +4,7 @@
 #   → (webhook | SQS on LocalStack | Azure Queue on Azurite) → notifier logs the alert.
 set -euo pipefail
 API=http://localhost:5080/api
+trap 'code=$?; if [ $code -ne 0 ]; then echo "--- failed; recent logs ---"; docker compose logs --tail 80 api notifier localstack azurite; fi' EXIT
 
 wait_for() { for _ in $(seq 1 90); do curl -fsS "$1" >/dev/null 2>&1 && return 0; sleep 2; done; echo "timed out waiting for $1"; return 1; }
 

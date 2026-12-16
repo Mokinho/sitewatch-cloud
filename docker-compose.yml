@@ -67,6 +67,7 @@ services:
       Events__ServiceUrl: http://localstack:4566
       Events__AzureConnectionString: &azurite DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;QueueEndpoint=http://azurite:10001/devstoreaccount1;
       Events__QueueName: sitewatch-events
+      Events__Region: ap-southeast-1
       # LocalStack accepts any credentials.
       AWS_ACCESS_KEY_ID: test
       AWS_SECRET_ACCESS_KEY: test

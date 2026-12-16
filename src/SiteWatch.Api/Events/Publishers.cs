@@ -33,6 +33,8 @@ public class EventOptions
     /// <summary>For Azure Queue Storage. Azurite: UseDevelopmentStorage=true</summary>
     public string? AzureConnectionString { get; set; }
     public string QueueName { get; set; } = "sitewatch-events";
+    /// <summary>AWS region used to sign SQS requests (needed when ServiceUrl points at LocalStack).</summary>
+    public string? Region { get; set; }
 }
 
 internal static class EventJson
@@ -82,19 +84,36 @@ public class WebhookEventPublisher(HttpClient http, EventOptions options, ILogge
 }
 
 /// <summary>Sends events to Amazon SQS (or LocalStack for free local development).</summary>
-public class SqsEventPublisher(IAmazonSQS sqs, EventOptions options) : IEventPublisher
-{
-    public Task PublishAsync(SiteEvent e, CancellationToken ct = default) =>
-        sqs.SendMessageAsync(new SendMessageRequest(options.QueueUrl, EventJson.Serialize(e)), ct);
-}
-
-/// <summary>Sends events to Azure Queue Storage (or Azurite for free local development).</summary>
-public class AzureQueueEventPublisher(QueueClient queue) : IEventPublisher
+public class SqsEventPublisher(IAmazonSQS sqs, EventOptions options, ILogger<SqsEventPublisher> log) : IEventPublisher
 {
     public async Task PublishAsync(SiteEvent e, CancellationToken ct = default)
     {
-        await queue.CreateIfNotExistsAsync(cancellationToken: ct);
-        await queue.SendMessageAsync(Convert.ToBase64String(Encoding.UTF8.GetBytes(EventJson.Serialize(e))), ct);
+        try
+        {
+            await sqs.SendMessageAsync(new SendMessageRequest(options.QueueUrl, EventJson.Serialize(e)), ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Like the webhook: a queue outage is logged, never turned into a failed check.
+            log.LogError(ex, "Could not send {Type} to SQS", e.Type);
+        }
+    }
+}
+
+/// <summary>Sends events to Azure Queue Storage (or Azurite for free local development).</summary>
+public class AzureQueueEventPublisher(QueueClient queue, ILogger<AzureQueueEventPublisher> log) : IEventPublisher
+{
+    public async Task PublishAsync(SiteEvent e, CancellationToken ct = default)
+    {
+        try
+        {
+            await queue.CreateIfNotExistsAsync(cancellationToken: ct);
+            await queue.SendMessageAsync(Convert.ToBase64String(Encoding.UTF8.GetBytes(EventJson.Serialize(e))), ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            log.LogError(ex, "Could not send {Type} to Azure Queue Storage", e.Type);
+        }
     }
 }
 
@@ -114,7 +133,13 @@ public static class EventServiceCollectionExtensions
                 services.AddSingleton<IAmazonSQS>(_ =>
                 {
                     var cfg = new AmazonSQSConfig();
-                    if (!string.IsNullOrEmpty(options.ServiceUrl)) cfg.ServiceURL = options.ServiceUrl;
+                    var region = options.Region ?? Environment.GetEnvironmentVariable("AWS_REGION") ?? "ap-southeast-1";
+                    if (!string.IsNullOrEmpty(options.ServiceUrl))
+                    {
+                        cfg.ServiceURL = options.ServiceUrl;
+                        cfg.AuthenticationRegion = region;
+                    }
+                    else cfg.RegionEndpoint = Amazon.RegionEndpoint.GetBySystemName(region);
                     return new AmazonSQSClient(cfg);
                 });
                 services.AddSingleton<IEventPublisher, SqsEventPublisher>();
