@@ -46,6 +46,9 @@ builder.Services.AddAuthorization();
 
 builder.Services.AddScoped<CheckIngestService>();
 builder.Services.AddSingleton<ISiteProbe, SiteProbe>();
+builder.Services.AddSingleton<ICheckQueue, CheckQueue>();
+// Check a site as soon as it's added instead of waiting for the scheduled checker (off in tests).
+if (config.GetValue("Checks:CheckOnAdd", true)) builder.Services.AddHostedService<CheckQueueWorker>();
 builder.Services.AddSiteEvents(config);
 builder.Services.AddProblemDetails();
 
@@ -69,10 +72,12 @@ builder.Services.AddSwaggerGen(o =>
 
 var app = builder.Build();
 
-// Create the schema on start-up. Fine for a portfolio project; a larger team would use EF migrations.
+// Create the tables on start-up if they are missing. Fine for a portfolio project; a larger team would use EF migrations.
 using (var scope = app.Services.CreateScope())
 {
-    await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.EnsureCreatedAsync();
+    await DatabaseSetup.InitialiseAsync(
+        scope.ServiceProvider.GetRequiredService<AppDbContext>(),
+        scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("DatabaseSetup"));
 }
 
 app.UseExceptionHandler();
@@ -84,7 +89,14 @@ app.UseSwaggerUI(o => o.DocumentTitle = "SiteWatch Cloud API");
 
 // Reports which store is in use, so a misconfigured deploy (in-memory instead of Postgres) is visible at a glance.
 var databaseKind = string.IsNullOrWhiteSpace(connection) ? "in-memory" : "postgres";
-app.MapGet("/health", () => Results.Ok(new { status = "ok", database = databaseKind })).WithTags("Health");
+app.MapGet("/health", async (AppDbContext db, CancellationToken ct) =>
+{
+    // A real query, so missing tables or a bad connection show up here, not only as 500s elsewhere.
+    string tables;
+    try { await db.Users.AnyAsync(ct); tables = "ok"; }
+    catch (Exception ex) when (ex is not OperationCanceledException) { tables = "error"; }
+    return Results.Ok(new { status = "ok", database = databaseKind, tables });
+}).WithTags("Health");
 app.MapAuth();
 app.MapSites();
 app.MapChecker();

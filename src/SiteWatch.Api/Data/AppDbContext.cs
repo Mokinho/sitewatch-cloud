@@ -12,6 +12,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
     protected override void OnModelCreating(ModelBuilder b)
     {
+        // Own schema, so SiteWatch can share a database with other apps without clashing.
+        b.HasDefaultSchema(DatabaseSetup.Schema);
         b.Entity<User>(e =>
         {
             e.HasIndex(u => u.Email).IsUnique();

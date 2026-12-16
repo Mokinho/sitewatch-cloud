@@ -9,6 +9,7 @@ import { SslCell } from '../components/SiteTable'
 import { StatusBadge } from '../components/StatusBadge'
 import { formatDuration, formatMs, formatUptime, intervalLabel, timeAgo } from '../lib/format'
 import { useAsync } from '../lib/useAsync'
+import { usePolling } from '../lib/usePolling'
 import { useMeta } from '../lib/useMeta'
 
 export function SitePage() {
@@ -18,6 +19,14 @@ export function SitePage() {
   const checks = useAsync(() => api.checks(id, 24), [id])
   const incidents = useAsync(() => api.incidents(id), [id])
   const dns = useAsync(() => api.dns(id), [id])
+
+  // Waiting for the first check: refresh every few seconds, then every minute.
+  const pending = site.data?.is_active && site.data.status === 'unknown'
+  usePolling(() => {
+    void site.reload()
+    void checks.reload()
+    void incidents.reload()
+  }, pending ? 5_000 : 60_000)
   const meta = useMeta()
   const [editing, setEditing] = useState(false)
   const [checking, setChecking] = useState(false)

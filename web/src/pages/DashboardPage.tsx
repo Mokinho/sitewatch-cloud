@@ -16,10 +16,12 @@ export function DashboardPage() {
   const count = sites.data?.length ?? 0
   const atLimit = count >= meta.max_sites
 
+  // A new site is checked right away by the API; refresh quickly until its first result arrives.
+  const pending = (sites.data ?? []).some((s) => s.is_active && s.status === 'unknown')
   usePolling(() => {
     void sites.reload()
     void summary.reload()
-  }, 60_000)
+  }, pending ? 5_000 : 60_000)
 
   async function addSite(input: SiteInput) {
     await api.createSite(input)

@@ -73,7 +73,7 @@ public static class SiteEndpoints
             return site is null ? Results.NotFound() : Results.Ok((await SummariseAsync(db, clock, new[] { site }, ct))[0]);
         });
 
-        g.MapPost("/", async (CreateSiteDto dto, ClaimsPrincipal me, AppDbContext db, IConfiguration config, CancellationToken ct) =>
+        g.MapPost("/", async (CreateSiteDto dto, ClaimsPrincipal me, AppDbContext db, IConfiguration config, ICheckQueue checks, CancellationToken ct) =>
         {
             var userId = me.UserId();
             var site = new Site { UserId = userId };
@@ -87,20 +87,23 @@ public static class SiteEndpoints
 
             db.Sites.Add(site);
             await db.SaveChangesAsync(ct);
+            if (site.IsActive) checks.Enqueue(site.Id);
             return Results.Created($"/api/sites/{site.Id}", ToDto(site, null, null, 0));
         });
 
-        g.MapPatch("/{id:guid}", async (Guid id, UpdateSiteDto dto, ClaimsPrincipal me, AppDbContext db, TimeProvider clock, CancellationToken ct) =>
+        g.MapPatch("/{id:guid}", async (Guid id, UpdateSiteDto dto, ClaimsPrincipal me, AppDbContext db, TimeProvider clock, ICheckQueue checks, CancellationToken ct) =>
         {
             var site = await FindAsync(db, id, me, ct);
             if (site is null) return Results.NotFound();
             var oldUrl = site.Url;
+            var wasActive = site.IsActive;
             var errors = Apply(site, dto.Name ?? site.Name, dto.Url ?? site.Url, dto.CheckIntervalMinutes ?? site.CheckIntervalMinutes, dto.IsActive ?? site.IsActive, creating: false);
             if (errors.Count > 0) return Results.ValidationProblem(errors);
             if (site.Url != oldUrl && await db.Sites.AnyAsync(s => s.UserId == site.UserId && s.Url == site.Url && s.Id != site.Id, ct))
                 return Results.ValidationProblem(new Dictionary<string, string[]> { ["url"] = new[] { "You're already watching this address." } });
             if (site.Url != oldUrl) { site.IsUp = null; site.SslDaysLeft = null; site.LatestDetails = null; site.LastStatusCode = null; site.LastResponseMs = null; site.LastError = null; }
             await db.SaveChangesAsync(ct);
+            if (site.IsActive && (site.Url != oldUrl || !wasActive)) checks.Enqueue(site.Id);
             return Results.Ok((await SummariseAsync(db, clock, new[] { site }, ct))[0]);
         });
 

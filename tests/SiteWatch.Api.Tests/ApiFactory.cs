@@ -36,6 +36,7 @@ public class ApiFactory : WebApplicationFactory<Program>
     {
         builder.UseSetting("Database:InMemoryName", "tests-" + Guid.NewGuid());
         builder.UseSetting("Checker:Key", CheckerKey);
+        builder.UseSetting("Checks:CheckOnAdd", "false");
         builder.UseSetting("Jwt:Key", "test-signing-key-that-is-long-enough-123456");
         builder.ConfigureTestServices(s =>
         {

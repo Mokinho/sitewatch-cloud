@@ -361,3 +361,34 @@ public class PostgresUrlTests
         Assert.Equal("Host=a", SiteWatch.Api.Data.PostgresUrl.FirstSet("Host=a", "postgresql://x"));
     }
 }
+
+public class CheckOnAddFactory : ApiFactory
+{
+    protected override void ConfigureWebHost(Microsoft.AspNetCore.Hosting.IWebHostBuilder builder)
+    {
+        base.ConfigureWebHost(builder);
+        builder.UseSetting("Checks:CheckOnAdd", "true");
+    }
+}
+
+public class CheckOnAddTests : IClassFixture<CheckOnAddFactory>
+{
+    private readonly CheckOnAddFactory _f;
+    public CheckOnAddTests(CheckOnAddFactory f) => _f = f;
+
+    [Fact]
+    public async Task New_site_is_checked_straight_away()
+    {
+        var c = await _f.SignedInClientAsync("instant@example.com");
+        var site = await (await c.PostAsJsonAsync("/api/sites", new CreateSiteDto("Instant", "https://instant.example"))).Content.ReadFromJsonAsync<SiteSummaryDto>();
+
+        SiteSummaryDto? now = null;
+        for (var i = 0; i < 50 && now?.IsUp is null; i++)
+        {
+            await Task.Delay(100);
+            now = await c.GetFromJsonAsync<SiteSummaryDto>($"/api/sites/{site!.Id}");
+        }
+        Assert.True(now!.IsUp);
+        Assert.Equal(200, now.LastStatusCode);
+    }
+}
