@@ -51,7 +51,7 @@ export function LoginPage() {
       <div className="login-card">
         <div className="brand brand-lg"><Logo size={44} stacked /></div>
         <h1>Know the moment a site goes down.</h1>
-        <p className="muted">Uptime, response time, SSL and DNS for every website you look after — with an email the moment something breaks.</p>
+        <p className="muted">Uptime, SSL, DNS, domain expiry, security headers and more: ten checks for every website you look after.</p>
 
         {justVerified && <p className="notice notice-good">Email confirmed. Sign in to start monitoring.</p>}
 

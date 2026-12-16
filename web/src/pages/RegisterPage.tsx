@@ -57,7 +57,7 @@ export function RegisterPage() {
       <div className="login-card">
         <div className="brand brand-lg"><Logo size={44} stacked /></div>
         <h1>Create your free account.</h1>
-        <p className="muted">Monitor up to 5 websites. You’ll get an email when one goes down and when it’s back.</p>
+        <p className="muted">Monitor up to 10 websites with ten health checks each, run every 20 minutes.</p>
         <form className="form" onSubmit={submit} noValidate>
           <label className="field">
             <span>Name</span>
