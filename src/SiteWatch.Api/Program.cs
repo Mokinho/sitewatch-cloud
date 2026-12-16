@@ -82,7 +82,9 @@ app.UseAuthorization();
 app.UseSwagger();
 app.UseSwaggerUI(o => o.DocumentTitle = "SiteWatch Cloud API");
 
-app.MapGet("/health", () => Results.Ok(new { status = "ok" })).WithTags("Health");
+// Reports which store is in use, so a misconfigured deploy (in-memory instead of Postgres) is visible at a glance.
+var databaseKind = string.IsNullOrWhiteSpace(connection) ? "in-memory" : "postgres";
+app.MapGet("/health", () => Results.Ok(new { status = "ok", database = databaseKind })).WithTags("Health");
 app.MapAuth();
 app.MapSites();
 app.MapChecker();

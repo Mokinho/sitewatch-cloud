@@ -17,6 +17,7 @@ public class AuthTests : IClassFixture<ApiFactory>
     {
         var res = await _f.CreateClient().GetAsync("/health");
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        Assert.Contains("\"database\":\"in-memory\"", await res.Content.ReadAsStringAsync());
     }
 
     [Fact]
