@@ -45,6 +45,31 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  checker:
+    name: Python checker — tests & live smoke run
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: checker
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[test]"
+      - run: pytest -q
+      - name: Check real sites (all 10 checks)
+        run: |
+          for url in https://mokinho.github.io https://www.sterrific.com.my https://github.com; do
+            echo "::group::$url"
+            python -m sitewatch_checker --url "$url" --deep --no-confirm > "result-$(echo $url | cut -d/ -f3).json"
+            echo "::endgroup::"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: checker-smoke-results
+          path: checker/result-*.json
+
   docker:
     name: Docker image builds
     runs-on: ubuntu-latest

@@ -1,0 +1,44 @@
+name: Scheduled checks
+
+# Runs the Python checker against the API. Free on GitHub Actions for public repos.
+# Needs repository variable SITEWATCH_API_URL and secret SITEWATCH_CHECKER_KEY; skips until they exist.
+on:
+  schedule:
+    - cron: "*/10 * * * *"   # fast checks: uptime, content, speed, SEO, SSL, DNS
+    - cron: "17 */6 * * *"   # deep checks: + headers, exposed files, email, domain expiry
+  workflow_dispatch:
+    inputs:
+      deep:
+        description: Run the deep checks too
+        type: boolean
+        default: true
+
+concurrency:
+  group: checker
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: vars.SITEWATCH_API_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: checker
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -e .
+      - name: Run checker
+        env:
+          SITEWATCH_API_URL: ${{ vars.SITEWATCH_API_URL }}
+          SITEWATCH_CHECKER_KEY: ${{ secrets.SITEWATCH_CHECKER_KEY }}
+        run: |
+          if [ "${{ github.event.schedule }}" = "17 */6 * * *" ] || [ "${{ inputs.deep }}" = "true" ]; then
+            python -m sitewatch_checker --deep
+          else
+            python -m sitewatch_checker
+          fi
