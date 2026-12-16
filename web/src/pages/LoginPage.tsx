@@ -77,7 +77,7 @@ export function LoginPage() {
           </form>
         )}
 
-        <div className="divider"><span>or</span></div>
+        {!apiMode.demoOnly && <div className="divider"><span>or</span></div>}
         <button className="btn btn-ghost btn-block" onClick={() => void demo()} disabled={busy}>Try the demo — no sign-up</button>
         <p className="hint">The demo runs in your browser with sample data.</p>
         <WakeNotice />
