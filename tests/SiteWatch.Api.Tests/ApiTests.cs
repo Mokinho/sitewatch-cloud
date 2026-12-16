@@ -182,6 +182,8 @@ public class UnitTests
         var a = WebhookEventPublisher.Sign("{\"x\":1}", "secret");
         Assert.Equal(a, WebhookEventPublisher.Sign("{\"x\":1}", "secret"));
         Assert.Equal(64, a.Length);
+        // Same vector as the Node notifier's test, so both sides provably agree.
+        Assert.Equal("83830743d86527ff1b7e251328e56b070f2c790ca81199bdf5c31ff65fc919eb", a);
         Assert.NotEqual(a, WebhookEventPublisher.Sign("{\"x\":2}", "secret"));
     }
 }

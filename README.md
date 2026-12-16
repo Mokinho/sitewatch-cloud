@@ -11,8 +11,8 @@ Event-driven website monitoring, built as a set of small services in different l
 | **Dashboard** (`web/`) | React 19, TypeScript, Vite, Recharts | Sign-up, sites, uptime and response charts, incidents, DNS; GitHub Pages |
 | **API** (`src/SiteWatch.Api`) | C#, .NET 8, ASP.NET Core minimal APIs, EF Core, PostgreSQL | Accounts (JWT), sites, check history, incidents; publishes `site.down` / `site.recovered` events |
 | **Checker** (`checker/`) | Python, httpx, dnspython | Runs 10 health checks on a schedule (GitHub Actions) and posts results to the API |
-| **Notifier** (`notifier/`) *(next)* | Node.js | Receives events and sends alerts (email, Telegram), plus live updates for the dashboard |
-| **Infrastructure** (`infra/`) *(next)* | AWS CDK, Azure Bicep, Docker Compose | Cloud-ready templates; LocalStack (AWS SQS) and Azurite (Azure Queues) for free local runs |
+| **Notifier** (`notifier/`) | Node.js 22, TypeScript | Receives events (signed webhook, Amazon SQS or Azure Queue) and sends Telegram/email alerts, plus a live event stream (SSE) |
+| **Infrastructure** (`infra/`, `docker-compose.yml`) | Docker Compose, AWS CDK, Azure Bicep | Whole stack locally with LocalStack (SQS) and Azurite (Queue Storage); ECS Fargate and Container Apps templates checked in CI |
 
 It grows out of [SiteWatch](https://github.com/Mokinho/sitewatch), my Laravel + React monitoring app.
 
@@ -83,7 +83,23 @@ The checker runs every 20 minutes so the free Render instance sleeps between run
 - "Check now" refuses private, loopback, link-local and cloud-metadata addresses, checked at connect time so a hostname can't be re-pointed at an internal IP (SSRF protection).
 - Webhooks to the notifier are HMAC-SHA256 signed.
 
-## Run locally
+## Run everything locally (free)
+
+```bash
+docker compose up --build                              # API → signed webhook → notifier
+EVENTS_PROVIDER=sqs docker compose up --build          # API → Amazon SQS (LocalStack) → notifier
+EVENTS_PROVIDER=azurequeue docker compose up --build   # API → Azure Queue Storage (Azurite) → notifier
+docker compose --profile checker up --build            # also run the Python checker every 5 minutes
+```
+
+Dashboard on http://localhost:5173, API docs on http://localhost:5080/swagger. CI runs `scripts/e2e-compose.sh`, which signs up, adds a broken site, triggers a check and confirms the notifier received the alert through **each** of the three transports.
+
+## Cloud templates (not deployed)
+
+- `infra/aws` — AWS CDK (TypeScript): SQS queue with dead-letter queue and alarm, API on ECS Fargate behind a load balancer, notifier as a queue-processing Fargate service that scales with queue depth, secrets in Secrets Manager, least-privilege IAM. Tested with CDK assertions and synthesised in CI.
+- `infra/azure/main.bicep` — Azure Container Apps for the API and notifier (KEDA scaling on queue length, scale to zero), Storage Queue, Log Analytics. Compiled in CI.
+
+## Run the pieces on their own
 
 ```bash
 dotnet run --project src/SiteWatch.Api --urls http://localhost:5080   # in-memory database, no setup needed
@@ -114,6 +130,6 @@ With PostgreSQL, set `ConnectionStrings__Default`. In production also set `Jwt__
 - [x] React dashboard connected to the .NET API, with an in-browser demo mode
 - [x] Python checker with 10 plug-in checks, timing breakdown and confirm-before-alert
 - [x] Dashboard risk tiles and per-site health panel
-- [ ] Node notifier (signed webhooks, email, Telegram, live dashboard updates)
-- [ ] Docker Compose with PostgreSQL, LocalStack and Azurite
-- [ ] AWS CDK and Azure Bicep templates
+- [x] Node notifier (signed webhooks, SQS and Azure Queue consumers, Telegram and email, live event stream)
+- [x] Docker Compose with PostgreSQL, LocalStack and Azurite, tested end to end in CI
+- [x] AWS CDK and Azure Bicep templates

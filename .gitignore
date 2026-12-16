@@ -482,3 +482,6 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+# CDK app entry point (not a .NET build folder)
+!infra/aws/bin/

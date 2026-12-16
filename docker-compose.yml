@@ -1,0 +1,130 @@
+# SiteWatch Cloud, fully local and free: API, Postgres, notifier, dashboard, checker,
+# plus LocalStack (Amazon SQS) and Azurite (Azure Queue Storage) instead of real cloud accounts.
+#
+#   docker compose up --build                          # events go API → signed webhook → notifier
+#   EVENTS_PROVIDER=sqs docker compose up --build      # API → SQS (LocalStack) → notifier
+#   EVENTS_PROVIDER=azurequeue docker compose up --build  # API → Azure Queue (Azurite) → notifier
+#   docker compose --profile checker up --build        # also run the Python checker every 5 minutes
+#
+# Dashboard: http://localhost:5173   API + Swagger: http://localhost:5080/swagger   Notifier: http://localhost:8090/health
+
+x-dev-secrets: &dev-secrets
+  # Local-only values. Real deployments set their own (see render.yaml).
+  CHECKER_KEY: local-checker-key
+  WEBHOOK_SECRET: local-webhook-secret
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: sitewatch
+      POSTGRES_PASSWORD: sitewatch
+      POSTGRES_DB: sitewatch
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sitewatch"]
+      interval: 3s
+      retries: 20
+
+  localstack:
+    image: localstack/localstack:3
+    environment:
+      SERVICES: sqs
+      AWS_DEFAULT_REGION: ap-southeast-1
+    ports: ["4566:4566"]
+    volumes:
+      - ./infra/localstack/init-sqs.sh:/etc/localstack/init/ready.d/init-sqs.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "awslocal sqs get-queue-url --queue-name sitewatch-events"]
+      interval: 3s
+      retries: 30
+
+  azurite:
+    image: mcr.microsoft.com/azure-storage/azurite
+    command: azurite-queue --queueHost 0.0.0.0 --queuePort 10001 --skipApiVersionCheck
+    ports: ["10001:10001"]
+
+  api:
+    build:
+      context: .
+      dockerfile: src/SiteWatch.Api/Dockerfile
+    depends_on:
+      postgres: { condition: service_healthy }
+      localstack: { condition: service_healthy }
+      azurite: { condition: service_started }
+    environment:
+      <<: *dev-secrets
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__Default: Host=postgres;Database=sitewatch;Username=sitewatch;Password=sitewatch
+      Jwt__Key: local-development-signing-key-not-for-production
+      Checker__Key: local-checker-key
+      Cors__Origins: http://localhost:5173
+      Events__Provider: ${EVENTS_PROVIDER:-webhook}
+      Events__WebhookUrl: http://notifier:8090/webhook
+      Events__WebhookSecret: local-webhook-secret
+      Events__QueueUrl: http://localstack:4566/000000000000/sitewatch-events
+      Events__ServiceUrl: http://localstack:4566
+      Events__AzureConnectionString: &azurite DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;QueueEndpoint=http://azurite:10001/devstoreaccount1;
+      Events__QueueName: sitewatch-events
+      # LocalStack accepts any credentials.
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_REGION: ap-southeast-1
+    ports: ["5080:8080"]
+    healthcheck:
+      # The aspnet image has no curl/wget; bash's /dev/tcp is enough for a health probe.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /health HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q ok <&3"]
+      interval: 5s
+      retries: 30
+
+  notifier:
+    build: ./notifier
+    depends_on:
+      localstack: { condition: service_healthy }
+      azurite: { condition: service_started }
+    environment:
+      PORT: "8090"
+      WEBHOOK_SECRET: local-webhook-secret
+      CORS_ORIGINS: http://localhost:5173
+      # Listens on all three transports, so EVENTS_PROVIDER can be switched without touching the notifier.
+      SQS_QUEUE_URL: http://localstack:4566/000000000000/sitewatch-events
+      SQS_ENDPOINT: http://localstack:4566
+      AZURE_QUEUE_CONNECTION: *azurite
+      AZURE_QUEUE_NAME: sitewatch-events
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_REGION: ap-southeast-1
+      # Optional real alerts while developing:
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+      BREVO_API_KEY: ${BREVO_API_KEY:-}
+      ALERT_EMAIL_TO: ${ALERT_EMAIL_TO:-}
+      ALERT_EMAIL_FROM: ${ALERT_EMAIL_FROM:-}
+    ports: ["8090:8090"]
+
+  web:
+    image: node:22-alpine
+    working_dir: /web
+    command: sh -c "npm ci && npm run build && npx vite preview --host 0.0.0.0 --port 5173"
+    environment:
+      VITE_API_URL: http://localhost:5080/api
+    volumes: [./web:/web, webmodules:/web/node_modules]
+    ports: ["5173:5173"]
+    depends_on: [api]
+
+  checker:
+    profiles: [checker]
+    image: python:3.12-slim
+    working_dir: /checker
+    command: sh -c "pip install -q . && while true; do python -m sitewatch_checker; sleep 300; done"
+    environment:
+      SITEWATCH_API_URL: http://api:8080/api
+      SITEWATCH_CHECKER_KEY: local-checker-key
+    volumes: [./checker:/checker]
+    depends_on:
+      api: { condition: service_healthy }
+
+volumes:
+  pgdata:
+  webmodules:
