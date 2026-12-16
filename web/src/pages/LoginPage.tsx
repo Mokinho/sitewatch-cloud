@@ -3,6 +3,7 @@ import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { api, apiMode, ApiError } from '../api'
 import { useAuth } from '../auth/AuthContext'
 import { WakeNotice } from '../components/WakeNotice'
+import { Logo } from '../components/Logo'
 
 export function LoginPage() {
   const { user, login, loginDemo } = useAuth()
@@ -48,7 +49,7 @@ export function LoginPage() {
   return (
     <div className="login">
       <div className="login-card">
-        <div className="brand brand-lg"><span className="brand-dot" aria-hidden="true" />SiteWatch</div>
+        <div className="brand brand-lg"><Logo size={44} stacked /></div>
         <h1>Know the moment a site goes down.</h1>
         <p className="muted">Uptime, response time, SSL and DNS for every website you look after — with an email the moment something breaks.</p>
 

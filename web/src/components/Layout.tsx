@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { api, apiMode } from '../api'
 import { useAuth } from '../auth/AuthContext'
 import { WakeNotice } from './WakeNotice'
+import { Logo } from './Logo'
 
 export function Layout({ children }: { children: ReactNode }) {
   const { user, logout } = useAuth()
@@ -17,9 +18,8 @@ export function Layout({ children }: { children: ReactNode }) {
         </div>
       )}
       <header className="topbar">
-        <Link to="/" className="brand">
-          <span className="brand-dot" aria-hidden="true" />
-          SiteWatch
+        <Link to="/" className="brand" aria-label="SiteWatch home">
+          <Logo size={26} />
         </Link>
         {user && (
           <div className="topbar-user">

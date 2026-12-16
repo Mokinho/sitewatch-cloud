@@ -1,3 +1,5 @@
+<img src="docs/logo.svg" width="72" alt="SiteWatch logo" />
+
 # SiteWatch Cloud
 
 **Live dashboard:** https://mokinho.github.io/sitewatch-cloud/ (runs as an in-browser demo until the API is deployed)

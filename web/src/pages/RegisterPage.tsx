@@ -3,6 +3,7 @@ import { Link, Navigate } from 'react-router-dom'
 import { api, apiMode, ApiError } from '../api'
 import { useAuth } from '../auth/AuthContext'
 import { WakeNotice } from '../components/WakeNotice'
+import { Logo } from '../components/Logo'
 
 export function RegisterPage() {
   const { user, adopt } = useAuth()
@@ -54,7 +55,7 @@ export function RegisterPage() {
   return (
     <div className="login">
       <div className="login-card">
-        <div className="brand brand-lg"><span className="brand-dot" aria-hidden="true" />SiteWatch</div>
+        <div className="brand brand-lg"><Logo size={44} stacked /></div>
         <h1>Create your free account.</h1>
         <p className="muted">Monitor up to 5 websites. You’ll get an email when one goes down and when it’s back.</p>
         <form className="form" onSubmit={submit} noValidate>

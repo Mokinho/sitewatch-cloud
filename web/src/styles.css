@@ -40,6 +40,10 @@ code, .mono { font-family: 'SF Mono', ui-monospace, Menlo, monospace; font-size:
 .brand { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; font-size: 18px; color: var(--text); }
 .brand:hover { text-decoration: none; }
 .brand-lg { font-size: 22px; margin-bottom: 24px; }
+.logo-mark { flex: none; display: block; }
+.wordmark { font-weight: 700; letter-spacing: -0.01em; }
+.wordmark-stacked { font-weight: 700; line-height: 0.95; letter-spacing: -0.02em; font-size: 22px; text-align: left; }
+.brand-lg { gap: 12px; }
 .brand-dot { width: 12px; height: 12px; border-radius: 50%; background: #34c759; box-shadow: 0 0 0 4px rgba(52, 199, 89, 0.18); }
 .topbar-user { display: flex; align-items: center; gap: 12px; font-size: 14px; }
 .container { width: 100%; max-width: 1120px; margin: 0 auto; padding: 32px 24px 48px; flex: 1; }
