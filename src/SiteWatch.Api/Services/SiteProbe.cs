@@ -18,6 +18,7 @@ public interface ISiteProbe
 public class SiteProbe(TimeProvider clock, ILogger<SiteProbe> log) : ISiteProbe
 {
     public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(15);
+    public const string UserAgent = "Mozilla/5.0 (compatible; SiteWatchCloud/1.0; +https://github.com/Mokinho/sitewatch-cloud)";
 
     public async Task<CheckResultDto> ProbeAsync(Guid siteId, string url, CancellationToken ct = default)
     {
@@ -40,7 +41,10 @@ public class SiteProbe(TimeProvider clock, ILogger<SiteProbe> log) : ISiteProbe
             }
         };
         using var http = new HttpClient(handler) { Timeout = Timeout };
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("SiteWatchCloud/1.0 (+https://github.com/Mokinho/sitewatch-cloud)");
+        // Browser-like headers make firewall challenges less likely; the product token still identifies the monitor.
+        http.DefaultRequestHeaders.UserAgent.ParseAdd(UserAgent);
+        http.DefaultRequestHeaders.Accept.ParseAdd("text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8");
+        http.DefaultRequestHeaders.AcceptLanguage.ParseAdd("en-MY,en;q=0.9");
 
         var started = Stopwatch.GetTimestamp();
         var at = clock.GetUtcNow();
@@ -50,8 +54,22 @@ public class SiteProbe(TimeProvider clock, ILogger<SiteProbe> log) : ISiteProbe
             using var res = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
             var ms = (int)Stopwatch.GetElapsedTime(started).TotalMilliseconds;
             var code = (int)res.StatusCode;
-            var up = code < 400;
-            return new CheckResultDto(siteId, at, up, code, ms, ssl(), up ? null : $"HTTP {code}");
+            if (code < 400) return new CheckResultDto(siteId, at, true, code, ms, ssl(), null);
+
+            // A firewall challenge means the site answered: report it as up, with a note, not as an outage.
+            var body = await ReadStartAsync(res, ct);
+            if (BotProtection.Detect(code, res.Headers, res.Content.Headers, body) is { } firewall)
+            {
+                var details = System.Text.Json.JsonSerializer.SerializeToElement(new
+                {
+                    checks = new Dictionary<string, object>
+                    {
+                        ["http"] = new { title = "Uptime", status = "warn", summary = $"Reachable, but {firewall} bot protection challenged the monitor (HTTP {code})", data = new { statusCode = code, firewall } },
+                    },
+                });
+                return new CheckResultDto(siteId, at, true, code, ms, ssl(), null, details);
+            }
+            return new CheckResultDto(siteId, at, false, code, ms, ssl(), $"HTTP {code}");
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or BlockedAddressException)
         {
@@ -67,6 +85,24 @@ public class SiteProbe(TimeProvider clock, ILogger<SiteProbe> log) : ISiteProbe
             };
             log.LogInformation("Probe of {Url} failed: {Reason}", url, reason);
             return new CheckResultDto(siteId, at, false, null, null, ssl(), reason);
+        }
+    }
+
+    /// <summary>First 32 KB of the body: enough to recognise a challenge page without downloading a whole site.</summary>
+    private static async Task<string> ReadStartAsync(HttpResponseMessage res, CancellationToken ct)
+    {
+        try
+        {
+            await using var stream = await res.Content.ReadAsStreamAsync(ct);
+            var buffer = new byte[32 * 1024];
+            var read = 0;
+            int n;
+            while (read < buffer.Length && (n = await stream.ReadAsync(buffer.AsMemory(read), ct)) > 0) read += n;
+            return System.Text.Encoding.UTF8.GetString(buffer, 0, read);
+        }
+        catch (Exception ex) when (ex is IOException or HttpRequestException)
+        {
+            return "";
         }
     }
 

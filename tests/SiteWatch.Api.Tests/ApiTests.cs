@@ -392,3 +392,31 @@ public class CheckOnAddTests : IClassFixture<CheckOnAddFactory>
         Assert.Equal(200, now.LastStatusCode);
     }
 }
+
+public class BotProtectionTests
+{
+    private static (HttpResponseMessage, string) Response(int code, string? server = null, string? mitigated = null)
+    {
+        var res = new HttpResponseMessage((System.Net.HttpStatusCode)code) { Content = new StringContent("") };
+        if (server is not null) res.Headers.TryAddWithoutValidation("Server", server);
+        if (mitigated is not null) res.Headers.TryAddWithoutValidation("cf-mitigated", mitigated);
+        return (res, "");
+    }
+
+    [Fact]
+    public void Recognises_firewall_challenges_but_not_real_errors()
+    {
+        var (cf, _) = Response(403, "cloudflare", "challenge");
+        Assert.Equal("Cloudflare", BotProtection.Detect(403, cf.Headers, cf.Content.Headers, ""));
+
+        var (cfPage, _) = Response(403, "cloudflare");
+        Assert.Equal("Cloudflare", BotProtection.Detect(403, cfPage.Headers, cfPage.Content.Headers, "<title>Just a moment...</title>"));
+
+        // A real Cloudflare 403 without a challenge page, a 500, and a plain 403 are genuine failures.
+        Assert.Null(BotProtection.Detect(403, cfPage.Headers, cfPage.Content.Headers, "<h1>Forbidden</h1>"));
+        var (plain, _) = Response(500);
+        Assert.Null(BotProtection.Detect(500, plain.Headers, plain.Content.Headers, "Just a moment..."));
+        var (nginx, _) = Response(403, "nginx");
+        Assert.Null(BotProtection.Detect(403, nginx.Headers, nginx.Content.Headers, "Forbidden"));
+    }
+}

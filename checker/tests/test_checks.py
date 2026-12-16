@@ -71,6 +71,7 @@ PAGES = {
     "/challenge": (403, {"Content-Type": "text/html", "cf-mitigated": "challenge"}, "<title>Just a moment...</title>"),
     "/.env": (200, {"Content-Type": "text/plain"}, "APP_NAME=Acme\nAPP_KEY=base64:secret\nDB_PASSWORD=hunter2\n"),
     "/old": (301, {"Location": "/"}, ""),
+    "/forbidden": (403, {"Content-Type": "text/html", "Server": "nginx"}, "<h1>Forbidden</h1>"),
 }
 FLAKY = {"count": 0}
 
@@ -161,10 +162,16 @@ def test_confirm_before_alert(server):
     assert r["isUp"] and r["details"]["confirmed"] and waits == [30]
 
 
-def test_challenge_page_is_down_and_explained(server):
+def test_firewall_challenge_counts_as_up_with_a_warning(server):
     r = check_site("s8", server + "/challenge", confirm_delay=0)
-    assert not r["isUp"] and r["statusCode"] == 403
+    assert r["isUp"] and r["statusCode"] == 403 and r["error"] is None
+    assert statuses(r)["http"] == "warn" and "Cloudflare" in r["details"]["checks"]["http"]["summary"]
     assert statuses(r)["content"] == "warn"
+
+
+def test_plain_403_is_still_down(server):
+    r = check_site("s11", server + "/forbidden", confirm_delay=0)
+    assert not r["isUp"] and r["error"] == "HTTP 403"
 
 
 def test_private_address_is_refused(monkeypatch, server):

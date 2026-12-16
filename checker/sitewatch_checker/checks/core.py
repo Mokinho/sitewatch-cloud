@@ -22,7 +22,25 @@ SPAM = re.compile(
 
 
 def is_challenge(p) -> bool:
-    return bool(CHALLENGE.search(p.body)) or p.headers.get("cf-mitigated") == "challenge"
+    return firewall(p) is not None
+
+
+def firewall(p) -> str | None:
+    """Name of the bot firewall that challenged the checker, or None. A challenge means the site is reachable."""
+    if p.status_code not in (403, 429, 503) and not CHALLENGE.search(p.body or ""):
+        return None
+    h, body = p.headers, p.body or ""
+    if "challenge" in h.get("cf-mitigated", "") or ("cloudflare" in h.get("server", "").lower() and CHALLENGE.search(body)):
+        return "Cloudflare"
+    if "x-sucuri-id" in h or re.search(r"Sucuri WebSite Firewall|Access Denied - Sucuri", body, re.I):
+        return "Sucuri"
+    if "x-iinfo" in h or re.search(r"Incapsula incident ID|_Incapsula_Resource", body, re.I):
+        return "Imperva"
+    if "akamaighost" in h.get("server", "").lower() and p.status_code == 403:
+        return "Akamai"
+    if CHALLENGE.search(body):
+        return "a bot firewall"
+    return None
 
 
 @check("http", "Uptime")
@@ -31,6 +49,8 @@ def http_check(ctx: Context) -> Outcome:
     data = {"statusCode": p.status_code, "responseMs": p.response_ms, "finalUrl": p.final_url, "redirects": len(p.redirects)}
     if p.error:
         return Outcome("fail", p.error, data)
+    if (fw := firewall(p)) is not None:
+        return Outcome("warn", f"Reachable, but {fw} bot protection challenged the checker (HTTP {p.status_code})", {**data, "firewall": fw})
     if p.status_code is None or p.status_code >= 400:
         return Outcome("fail", f"HTTP {p.status_code}", data)
     notes = []

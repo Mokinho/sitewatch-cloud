@@ -44,7 +44,7 @@ def check_site(site_id: str | None, url: str, *, deep: bool = False, keyword: st
 
     content = checks.get("content", {})
     is_up = not _is_down(page) and (content.get("status") != "fail" or _spam_only(content))
-    error = page.error or (f"HTTP {page.status_code}" if page.status_code and page.status_code >= 400 else None)
+    error = page.error or (f"HTTP {page.status_code}" if _is_down(page) and page.status_code else None)
     if not error and content.get("status") == "fail" and not _spam_only(content):
         error = content.get("summary")
     return {
@@ -65,7 +65,12 @@ def check_site(site_id: str | None, url: str, *, deep: bool = False, keyword: st
 
 
 def _is_down(page) -> bool:
-    return bool(page.error) or page.status_code is None or page.status_code >= 400
+    if page.error or page.status_code is None:
+        return True
+    if page.status_code >= 400:
+        from .checks.core import firewall
+        return firewall(page) is None  # a firewall challenge means the site answered
+    return False
 
 
 def _spam_only(content: dict) -> bool:
