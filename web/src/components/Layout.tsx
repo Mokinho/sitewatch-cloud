@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { api } from '../api'
+import { api, apiMode } from '../api'
 import { useAuth } from '../auth/AuthContext'
 import { WakeNotice } from './WakeNotice'
 
@@ -12,8 +12,8 @@ export function Layout({ children }: { children: ReactNode }) {
       {api.isDemo && (
         <div className="demo-bar">
           You’re in the demo with sample data — changes reset when you sign out.{' '}
-          <button className="link-btn link-light" onClick={() => void logout()}>Create a real account</button>{' · '}
-          <a href="https://github.com/Mokinho/sitewatch" target="_blank" rel="noreferrer">View the code</a>
+          {!apiMode.demoOnly && <><button className="link-btn link-light" onClick={() => void logout()}>Create a real account</button>{' · '}</>}
+          <a href="https://github.com/Mokinho/sitewatch-cloud" target="_blank" rel="noreferrer">View the code</a>
         </div>
       )}
       <header className="topbar">
