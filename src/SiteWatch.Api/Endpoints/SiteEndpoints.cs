@@ -14,12 +14,13 @@ public record UpdateSiteDto(string? Name, string? Url, int? CheckIntervalMinutes
 public record SiteSummaryDto(
     Guid Id, string Name, string Url, bool? IsUp, DateTimeOffset? LastCheckedAt, double? Uptime24h, int? AvgResponseMs24h, int OpenIncidents,
     int CheckIntervalMinutes = 15, bool IsActive = true, int? LastStatusCode = null, int? LastResponseMs = null, int? SslDaysLeft = null,
-    string? LastError = null, DateTimeOffset? CreatedAt = null);
+    string? LastError = null, DateTimeOffset? CreatedAt = null, JsonElement? Details = null);
 public record CheckDto(DateTimeOffset CheckedAt, bool IsUp, int? StatusCode, int? ResponseMs, int? SslDaysLeft, string? Error, JsonElement? Details);
 public record IncidentDto(long Id, DateTimeOffset StartedAt, DateTimeOffset? ResolvedAt, int? DurationMinutes, string Cause);
 public record DnsRecordDto(string Type, string Value);
 public record DnsDto(string Host, IReadOnlyList<DnsRecordDto> Records);
-public record SummaryDto(int Sites, int Up, int Down, int Paused, double? Uptime24h, int? AvgResponseMs24h, int SslExpiringSoon);
+/// <summary>Issues: for each check (domain, dns, headers, ...), how many active sites currently warn or fail it.</summary>
+public record SummaryDto(int Sites, int Up, int Down, int Paused, double? Uptime24h, int? AvgResponseMs24h, int SslExpiringSoon, Dictionary<string, int>? Issues = null);
 public record MetaDto(int[] Intervals, int DefaultInterval, int MaxSites);
 
 public static class SiteEndpoints
@@ -51,7 +52,10 @@ public static class SiteEndpoints
                 sites.Count - active.Count,
                 checks.Count == 0 ? null : Math.Round(100.0 * checks.Count(c => c.IsUp) / checks.Count, 2),
                 times.Count == 0 ? null : (int)Math.Round(times.Average()),
-                active.Count(s => s.SslDaysLeft is { } d && d <= SslWarningDays));
+                active.Count(s => s.SslDaysLeft is { } d && d <= SslWarningDays),
+                active.SelectMany(s => DetailsMerger.Statuses(s.LatestDetails))
+                    .Where(kv => kv.Value is "warn" or "fail")
+                    .GroupBy(kv => kv.Key).ToDictionary(g => g.Key, g => g.Count()));
         }).RequireAuthorization().WithTags("Sites");
 
         var g = app.MapGroup("/api/sites").WithTags("Sites").RequireAuthorization();
@@ -94,7 +98,7 @@ public static class SiteEndpoints
             if (errors.Count > 0) return Results.ValidationProblem(errors);
             if (site.Url != oldUrl && await db.Sites.AnyAsync(s => s.UserId == site.UserId && s.Url == site.Url && s.Id != site.Id, ct))
                 return Results.ValidationProblem(new Dictionary<string, string[]> { ["url"] = new[] { "You're already watching this address." } });
-            if (site.Url != oldUrl) { site.IsUp = null; site.SslDaysLeft = null; site.LastStatusCode = null; site.LastResponseMs = null; site.LastError = null; }
+            if (site.Url != oldUrl) { site.IsUp = null; site.SslDaysLeft = null; site.LatestDetails = null; site.LastStatusCode = null; site.LastResponseMs = null; site.LastError = null; }
             await db.SaveChangesAsync(ct);
             return Results.Ok((await SummariseAsync(db, clock, new[] { site }, ct))[0]);
         });
@@ -186,7 +190,8 @@ public static class SiteEndpoints
 
     private static SiteSummaryDto ToDto(Site s, double? uptime, int? avg, int open) =>
         new(s.Id, s.Name, s.Url, s.IsUp, s.LastCheckedAt, uptime, avg, open, s.CheckIntervalMinutes, s.IsActive,
-            s.LastStatusCode, s.LastResponseMs, s.SslDaysLeft, s.LastError, s.CreatedAt);
+            s.LastStatusCode, s.LastResponseMs, s.SslDaysLeft, s.LastError, s.CreatedAt,
+            s.LatestDetails is null ? null : JsonDocument.Parse(s.LatestDetails).RootElement.Clone());
 
     private static async Task<List<SiteSummaryDto>> SummariseAsync(AppDbContext db, TimeProvider clock, IReadOnlyCollection<Site> sites, CancellationToken ct)
     {

@@ -21,6 +21,10 @@ SPAM = re.compile(
     r"viagra|cialis|replica\s*watches|payday\s*loans?|porn|xxx|bokep)\b", re.I)
 
 
+def is_challenge(p) -> bool:
+    return bool(CHALLENGE.search(p.body)) or p.headers.get("cf-mitigated") == "challenge"
+
+
 @check("http", "Uptime")
 def http_check(ctx: Context) -> Outcome:
     p = ctx.page
@@ -47,7 +51,7 @@ def content_check(ctx: Context) -> Outcome:
     for rx, label in ERROR_PAGES:
         if rx.search(p.body):
             return Outcome("fail", label, {"match": label})
-    if CHALLENGE.search(p.body) or p.headers.get("cf-mitigated") == "challenge":
+    if is_challenge(p):
         return Outcome("warn", "Bot challenge page shown instead of the site", {"challenge": True})
     spam = sorted({m.group(0).lower() for m in SPAM.finditer(p.body)})
     if spam:
@@ -64,7 +68,7 @@ def performance_check(ctx: Context) -> Outcome:
     if p.error and t.total_ms is None:
         return Outcome("error", "No timing available")
     ttfb = t.ttfb_ms or 0
-    total = p.response_ms or t.total_ms or 0
+    total = t.total_ms or p.response_ms or 0
     slowest = max(("DNS", t.dns_ms or 0), ("connect", t.connect_ms or 0), ("TLS", t.tls_ms or 0), ("server", ttfb), key=lambda x: x[1])
     if ttfb > 1500 or total > 4000:
         return Outcome("warn", f"Slow: {total} ms, mostly {slowest[0]} ({slowest[1]} ms)", data)
@@ -76,6 +80,10 @@ def seo_check(ctx: Context) -> Outcome:
     p = ctx.page
     if p.error or not p.body:
         return Outcome("error", "No page to inspect")
+    if is_challenge(p):
+        return Outcome("error", "Can't see the real page (bot challenge shown)")
+    if p.status_code is not None and p.status_code >= 400:
+        return Outcome("error", f"Page returned HTTP {p.status_code}")
     problems = []
     meta = re.search(r"<meta[^>]+name=[\"']robots[\"'][^>]*>", p.body, re.I)
     if meta and re.search(r"noindex", meta.group(0), re.I):

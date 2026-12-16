@@ -12,6 +12,7 @@ public record SiteEvent(string Type, Guid SiteId, string SiteName, string Url, D
 {
     public const string Down = "site.down";
     public const string Recovered = "site.recovered";
+    public const string DnsChanged = "site.dns_changed";
 }
 
 public interface IEventPublisher

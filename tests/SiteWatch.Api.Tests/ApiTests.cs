@@ -286,3 +286,56 @@ public class DashboardTests : IClassFixture<ApiFactory>
     public void Public_address_check(string ip, bool expected) =>
         Assert.Equal(expected, SiteProbe.IsPublic(System.Net.IPAddress.Parse(ip)));
 }
+
+public class DetailsTests : IClassFixture<ApiFactory>
+{
+    private readonly ApiFactory _f;
+    public DetailsTests(ApiFactory f) => _f = f;
+
+    private static System.Text.Json.JsonElement Details(string ip, bool deep) => System.Text.Json.JsonDocument.Parse($$"""
+    {
+      "tier": "{{(deep ? "deep" : "fast")}}",
+      "timing": { "dns": 5, "connect": 20, "tls": 30, "ttfb": 120, "total": 175 },
+      "checks": {
+        "http": { "status": "pass", "summary": "HTTP 200" },
+        "dns":  { "status": "pass", "summary": "1 address", "data": { "records": { "A": ["{{ip}}"], "NS": ["ns1.host.net"] } } }
+        {{(deep ? ",\"headers\": { \"status\": \"fail\", \"summary\": \"Grade F\" }, \"domain\": { \"status\": \"warn\", \"summary\": \"expires in 20 days\" }" : "")}}
+      }
+    }
+    """).RootElement.Clone();
+
+    [Fact]
+    public async Task Keeps_deep_results_flags_dns_changes_and_counts_issues()
+    {
+        var user = await _f.SignedInClientAsync("details@example.com");
+        var site = await (await user.PostAsJsonAsync("/api/sites", new CreateSiteDto("Corp", "https://corp.example"))).Content.ReadFromJsonAsync<SiteSummaryDto>();
+        var checker = _f.CheckerClient();
+        var t0 = DateTimeOffset.UtcNow.AddMinutes(-20);
+
+        await checker.PostAsJsonAsync("/api/checker/results", new[] { new CheckResultDto(site!.Id, t0, true, 200, 175, 80, null, Details("203.0.113.10", deep: true)) });
+        await checker.PostAsJsonAsync("/api/checker/results", new[] { new CheckResultDto(site.Id, t0.AddMinutes(10), true, 200, 160, 80, null, Details("198.51.100.7", deep: false)) });
+
+        var after = (await user.GetFromJsonAsync<SiteSummaryDto>($"/api/sites/{site.Id}"))!;
+        var checks = after.Details!.Value.GetProperty("checks");
+        Assert.Equal("fail", checks.GetProperty("headers").GetProperty("status").GetString());   // kept from the deep run
+        Assert.Equal("warn", checks.GetProperty("dns").GetProperty("status").GetString());
+        Assert.Contains("203.0.113.10", checks.GetProperty("dns").GetProperty("summary").GetString());
+
+        Assert.Contains(_f.Publisher.Events, e => e.SiteId == site.Id && e.Type == SiteEvent.DnsChanged);
+
+        var summary = (await user.GetFromJsonAsync<SummaryDto>("/api/summary"))!;
+        Assert.Equal(1, summary.Issues!["headers"]);
+        Assert.Equal(1, summary.Issues["domain"]);
+        Assert.Equal(1, summary.Issues["dns"]);
+        Assert.False(summary.Issues.ContainsKey("http"));
+    }
+
+    [Fact]
+    public void Same_dns_is_not_a_change()
+    {
+        var first = DetailsMerger.Merge(null, Details("203.0.113.10", true), DateTimeOffset.UtcNow);
+        var second = DetailsMerger.Merge(first.Json, Details("203.0.113.10", false), DateTimeOffset.UtcNow);
+        Assert.Null(second.DnsChange);
+        Assert.Equal("pass", DetailsMerger.Statuses(second.Json)["dns"]);
+    }
+}

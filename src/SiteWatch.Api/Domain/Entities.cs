@@ -28,6 +28,8 @@ public class Site
     public int? LastResponseMs { get; set; }
     public int? SslDaysLeft { get; set; }
     public string? LastError { get; set; }
+    /// <summary>Latest result of every check (JSON), merged across fast and deep runs.</summary>
+    public string? LatestDetails { get; set; }
 
     public List<Check> Checks { get; set; } = new();
     public List<Incident> Incidents { get; set; } = new();

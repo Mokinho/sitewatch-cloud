@@ -9,6 +9,30 @@ export interface User {
   email: string
 }
 
+export type CheckStatus = 'pass' | 'warn' | 'fail' | 'error'
+
+/** One health check result from the Python checker (uptime, SSL, DNS, headers, domain expiry, ...). */
+export interface HealthCheck {
+  title: string
+  status: CheckStatus
+  summary: string
+  data?: Record<string, unknown>
+  checkedAt?: string
+}
+
+export interface Timing {
+  dns: number | null
+  connect: number | null
+  tls: number | null
+  ttfb: number | null
+  total: number | null
+}
+
+export interface SiteDetails {
+  timing?: Timing
+  checks: Record<string, HealthCheck>
+}
+
 export interface Site {
   id: Id
   name: string
@@ -23,6 +47,8 @@ export interface Site {
   avg_response_ms_24h?: number | null
   ssl: { expires_at: string | null; days_left: number | null; expiring_soon: boolean }
   created_at: string | null
+  /** Latest result of every health check; null until the checker has run. */
+  details?: SiteDetails | null
 }
 
 export interface Check {
@@ -56,6 +82,8 @@ export interface Summary {
   uptime_24h: number | null
   avg_response_ms_24h: number | null
   ssl_expiring_soon: number
+  /** How many active sites warn or fail each check, keyed by check (domain, dns, headers, ...). */
+  issues?: Record<string, number>
 }
 
 export interface SiteInput {

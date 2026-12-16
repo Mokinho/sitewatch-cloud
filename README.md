@@ -10,7 +10,7 @@ Event-driven website monitoring, built as a set of small services in different l
 |---|---|---|
 | **Dashboard** (`web/`) | React 19, TypeScript, Vite, Recharts | Sign-up, sites, uptime and response charts, incidents, DNS; GitHub Pages |
 | **API** (`src/SiteWatch.Api`) | C#, .NET 8, ASP.NET Core minimal APIs, EF Core, PostgreSQL | Accounts (JWT), sites, check history, incidents; publishes `site.down` / `site.recovered` events |
-| **Checker** (`checker/`) *(next)* | Python | Runs the checks on a schedule (GitHub Actions) and posts results to the API |
+| **Checker** (`checker/`) | Python, httpx, dnspython | Runs 10 health checks on a schedule (GitHub Actions) and posts results to the API |
 | **Notifier** (`notifier/`) *(next)* | Node.js | Receives events and sends alerts (email, Telegram), plus live updates for the dashboard |
 | **Infrastructure** (`infra/`) *(next)* | AWS CDK, Azure Bicep, Docker Compose | Cloud-ready templates; LocalStack (AWS SQS) and Azurite (Azure Queues) for free local runs |
 
@@ -29,6 +29,27 @@ It grows out of [SiteWatch](https://github.com/Mokinho/sitewatch), my Laravel + 
 ```
 
 The API opens an incident when a site goes down, resolves it when the site comes back, and only publishes the event after the database has the change. The event transport is chosen in configuration (`Events__Provider` = `log`, `webhook`, `sqs` or `azurequeue`), so the same code runs on a free host or on AWS or Azure.
+
+## The 10 checks
+
+| Check | Runs | Catches |
+|---|---|---|
+| Uptime | every 10 min | Down, HTTP errors, timeouts, too many redirects, no HTTPS; re-checks after 30 s before alerting |
+| Page content | every 10 min | Database/PHP/WordPress error pages, suspended hosting, bot-challenge pages, spam injection, a required keyword missing |
+| Speed | every 10 min | Response time split into DNS, connect, TLS, server and download |
+| SSL certificate | every 10 min | Invalid or expiring certificates, old TLS versions |
+| DNS & IP | every 10 min | Missing records; the API flags any IP or nameserver change |
+| Search visibility | every 10 min | `noindex` meta tag or header, robots.txt blocking all crawlers, missing sitemap |
+| Security headers | every 6 h | HSTS, CSP, X-Frame-Options and others, graded A–F; server version leaks |
+| Exposed files | every 6 h | `/.env`, `/.git/config`, backups, `phpinfo`, WordPress user list, `xmlrpc.php` (checked by content, not just status) |
+| Email security | every 6 h | SPF, DMARC policy, common DKIM selectors |
+| Domain expiry | every 6 h | Days until the domain expires (RDAP, WHOIS fallback) |
+
+Each check is one decorated function in `checker/sitewatch_checker/checks/`, so adding another is one small file. Try it on any site:
+
+```bash
+cd checker && pip install -e . && python -m sitewatch_checker --url https://example.com --deep
+```
 
 ## API
 
@@ -83,7 +104,8 @@ With PostgreSQL, set `ConnectionStrings__Default`. In production also set `Jwt__
 
 - [x] .NET 8 API with JWT auth, incidents and pluggable event publishing
 - [x] React dashboard connected to the .NET API, with an in-browser demo mode
-- [ ] Python checker with plug-in checks: HTTP, SSL, domain expiry, DNS/IP changes, keyword and spam detection, robots/noindex guard, security headers, exposed files, timing breakdown, confirm-before-alert
+- [x] Python checker with 10 plug-in checks, timing breakdown and confirm-before-alert
+- [x] Dashboard risk tiles and per-site health panel
 - [ ] Node notifier (signed webhooks, email, Telegram, live dashboard updates)
 - [ ] Docker Compose with PostgreSQL, LocalStack and Azurite
 - [ ] AWS CDK and Azure Bicep templates

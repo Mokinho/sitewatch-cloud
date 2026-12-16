@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import type { Site } from '../api'
 import { formatMs, formatUptime, hostOf, timeAgo } from '../lib/format'
 import { StatusBadge } from './StatusBadge'
+import { issuesOf } from '../lib/health'
 
 export function SslCell({ ssl }: { ssl: Site['ssl'] }) {
   if (ssl.days_left === null) return <span className="muted">—</span>
@@ -32,6 +33,7 @@ export function SiteTable({ sites }: { sites: Site[] }) {
             <th className="num">Uptime 24 h</th>
             <th className="num">Avg response</th>
             <th className="num">SSL</th>
+            <th>Health</th>
             <th className="num">Last check</th>
           </tr>
         </thead>
@@ -48,11 +50,25 @@ export function SiteTable({ sites }: { sites: Site[] }) {
               <td className="num">{formatUptime(s.uptime_24h)}</td>
               <td className="num">{formatMs(s.avg_response_ms_24h)}</td>
               <td className="num"><SslCell ssl={s.ssl} /></td>
+              <td><HealthCell site={s} /></td>
               <td className="num muted">{timeAgo(s.last_checked_at)}</td>
             </tr>
           ))}
         </tbody>
       </table>
     </div>
+  )
+}
+
+export function HealthCell({ site }: { site: Site }) {
+  if (!site.details) return <span className="muted">—</span>
+  const issues = issuesOf(site)
+  if (!issues.length) return <span className="health-ok">All checks pass</span>
+  const worst = issues[0]
+  return (
+    <span className={`health-issue health-${worst.status}`} title={issues.map((i) => `${i.title}: ${i.summary}`).join('\n')}>
+      <span className="health-count">{issues.length}</span>
+      <span className="health-text">{worst.title}{issues.length > 1 ? ` +${issues.length - 1}` : ''}</span>
+    </span>
   )
 }

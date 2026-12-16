@@ -24,6 +24,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(s => s.Name).HasMaxLength(120).IsRequired();
             e.Property(s => s.Url).HasMaxLength(2048).IsRequired();
             e.Property(s => s.LastError).HasMaxLength(500);
+            e.Property(s => s.LatestDetails).HasColumnType("jsonb");
             e.HasOne(s => s.User).WithMany(u => u.Sites).HasForeignKey(s => s.UserId).OnDelete(DeleteBehavior.Cascade);
             e.HasIndex(s => new { s.UserId, s.Url }).IsUnique();
         });

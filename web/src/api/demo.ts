@@ -1,4 +1,4 @@
-import { ApiError, type Api, type Check, type DnsRecord, type Incident, type Site, type SiteInput, type Status, type Id } from './types'
+import { ApiError, type Api, type Check, type DnsRecord, type Incident, type Site, type SiteInput, type Status, type Id, type HealthCheck, type SiteDetails } from './types'
 
 /**
  * A complete in-browser stand-in for the SiteWatch API, used by the public demo.
@@ -45,6 +45,76 @@ const BLUEPRINTS: Blueprint[] = [
   { name: 'Staging site', url: 'https://staging.northwind-demo.com', baseMs: 520, sslDays: 33, interval: 15, outages: [[38, 0, 'Connection failed: Connection timed out after 10001 milliseconds']], ip: '198.51.100.7' },
   { name: 'Campaign microsite', url: 'http://launch.northwind-demo.com', baseMs: 260, sslDays: null, interval: 60, active: false, ip: '198.51.100.12' },
 ]
+
+type Partial10 = Partial<Record<string, [HealthCheck['status'], string]>>
+
+/** Sample findings per demo site, modelled on real problems the checker catches. */
+const HEALTH: Record<string, Partial10> = {
+  Portfolio: {
+    headers: ['fail', 'Grade E: missing Content-Security-Policy, X-Content-Type-Options, X-Frame-Options…'],
+    email: ['pass', 'No email on this domain, and SPF says so'],
+  },
+  'Company website': {
+    content: ['fail', 'Possible spam injection: slot gacor, togel'],
+    exposure: ['warn', 'Public info leak: /wp-json/wp/v2/users, /xmlrpc.php'],
+    domain: ['warn', 'northwind-demo.com expires in 23 days'],
+    headers: ['warn', 'Grade C: missing Content-Security-Policy, Permissions-Policy; shows server versions'],
+  },
+  'Online store': {
+    ssl: ['warn', 'Expires in 9 days'],
+    email: ['warn', 'SPF and DMARC set, but DMARC policy is \'none\''],
+    domain: ['warn', 'northwind-demo.com expires in 23 days'],
+    performance: ['warn', 'Slow: 4210 ms, mostly server (3650 ms)'],
+  },
+  'Booking API': {
+    seo: ['pass', 'Indexable, but no sitemap in robots.txt'],
+    domain: ['warn', 'northwind-demo.com expires in 23 days'],
+  },
+  'Staging site': {
+    http: ['fail', 'Timed out'],
+    content: ['error', 'No page to inspect'],
+    performance: ['error', 'No timing available'],
+    seo: ['fail', 'Hidden from Google: page has meta noindex'],
+    dns: ['warn', 'Changed: IP 198.51.100.4 → 198.51.100.7'],
+    exposure: ['fail', 'Sensitive file exposed: /.env'],
+    domain: ['warn', 'northwind-demo.com expires in 23 days'],
+  },
+}
+
+function demoDetails(b: Blueprint, now: number): SiteDetails | null {
+  if (b.active === false) return null
+  const host = new URL(b.url).hostname
+  const pass: Record<string, [HealthCheck['status'], string]> = {
+    http: ['pass', 'HTTP 200'],
+    content: ['pass', 'No errors, spam or challenge pages found'],
+    performance: ['pass', `${b.baseMs} ms; server responds in ${Math.round(b.baseMs * 0.55)} ms`],
+    ssl: ['pass', `Valid for ${b.sslDays} days, Let's Encrypt`],
+    domain: ['pass', `${host.split('.').slice(-2).join('.')} renews in 211 days`],
+    dns: ['pass', `1 address, 2 nameservers`],
+    seo: ['pass', 'Indexable'],
+    headers: ['pass', 'Grade A'],
+    exposure: ['pass', 'None of 8 risky paths are open'],
+    email: ['pass', 'SPF and DMARC (reject), DKIM (google)'],
+  }
+  const titles: Record<string, string> = {
+    http: 'Uptime', content: 'Page content', performance: 'Speed', ssl: 'SSL certificate', domain: 'Domain expiry',
+    dns: 'DNS & IP', seo: 'Search visibility', headers: 'Security headers', exposure: 'Exposed files', email: 'Email security',
+  }
+  const merged = { ...pass, ...HEALTH[b.name] }
+  const checks: Record<string, HealthCheck> = {}
+  for (const [key, entry] of Object.entries(merged)) {
+    if (!entry) continue
+    const [status, summary] = entry
+    const deep = ['headers', 'exposure', 'email', 'domain'].includes(key)
+    checks[key] = { title: titles[key], status, summary, checkedAt: new Date(now - (deep ? 140 : 3) * MINUTE).toISOString() }
+  }
+  const down = checks.http?.status === 'fail'
+  const ms = (f: number) => Math.round(b.baseMs * f)
+  return {
+    timing: down ? { dns: 12, connect: null, tls: null, ttfb: null, total: null } : { dns: ms(0.06), connect: ms(0.12), tls: ms(0.18), ttfb: ms(0.55), total: ms(1) },
+    checks,
+  }
+}
 
 function build(now: number): DemoSite[] {
   const rand = seededRandom(42)
@@ -98,6 +168,7 @@ function build(now: number): DemoSite[] {
       avg_response_ms_24h: null,
       ssl: sslInfo(b.sslDays === null ? null : new Date(now + b.sslDays * 24 * 60 * MINUTE).toISOString()),
       created_at: new Date(now - 30 * 24 * 60 * MINUTE).toISOString(),
+      details: demoDetails(b, now),
     }
 
     return {
@@ -199,6 +270,10 @@ export function createDemoApi(): Api {
         uptime_24h: active.length ? Math.round((up.length / all.length) * 10000) / 100 : null,
         avg_response_ms_24h: up.length ? Math.round(up.reduce((a, c) => a + (c.response_ms ?? 0), 0) / up.length) : null,
         ssl_expiring_soon: sites.filter((s) => s.ssl.expiring_soon).length,
+        issues: sites.filter((s) => s.is_active).reduce<Record<string, number>>((acc, s) => {
+          for (const [key, c] of Object.entries(s.details?.checks ?? {})) if (c.status === 'warn' || c.status === 'fail') acc[key] = (acc[key] ?? 0) + 1
+          return acc
+        }, {}),
       }
     },
 

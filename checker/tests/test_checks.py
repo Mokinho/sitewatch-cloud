@@ -176,3 +176,8 @@ def test_private_address_is_refused(monkeypatch, server):
 def test_registry_has_ten_checks():
     from sitewatch_checker.checks import REGISTRY
     assert set(REGISTRY) == {"http", "content", "performance", "seo", "ssl", "headers", "exposure", "dns", "email", "domain"}
+
+
+def test_challenge_page_is_not_judged_for_seo(server):
+    r = check_site("s10", server + "/challenge", confirm_delay=0)
+    assert statuses(r)["seo"] == "error"

@@ -45,6 +45,13 @@ public class CheckIngestService(AppDbContext db, IEventPublisher events)
             site.LastResponseMs = r.ResponseMs;
             site.LastError = r.Error is { Length: > 500 } le ? le[..500] : r.Error;
             if (r.SslDaysLeft.HasValue) site.SslDaysLeft = r.SslDaysLeft;
+            if (r.Details is { ValueKind: JsonValueKind.Object } details)
+            {
+                var merged = DetailsMerger.Merge(site.LatestDetails, details, r.CheckedAt);
+                site.LatestDetails = merged.Json;
+                if (merged.DnsChange is { } change)
+                    outbox.Add(new SiteEvent(SiteEvent.DnsChanged, site.Id, site.Name, site.Url, r.CheckedAt, change));
+            }
 
             if (!r.IsUp && !open.ContainsKey(site.Id))
             {

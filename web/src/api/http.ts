@@ -1,4 +1,4 @@
-import { ApiError, type Api, type AuthResult, type Check, type DnsRecord, type Id, type Incident, type Meta, type RegisterInput, type Site, type SiteInput, type Summary, type User } from './types'
+import { ApiError, type Api, type AuthResult, type Check, type DnsRecord, type Id, type Incident, type Meta, type RegisterInput, type Site, type SiteDetails, type SiteInput, type Summary, type User } from './types'
 import { slowRequest } from '../lib/slow'
 
 const TOKEN_KEY = 'sitewatch.token'
@@ -29,11 +29,11 @@ interface ApiSite {
   id: string; name: string; url: string; isUp: boolean | null; lastCheckedAt: string | null
   uptime24h: number | null; avgResponseMs24h: number | null; openIncidents: number
   checkIntervalMinutes: number; isActive: boolean; lastStatusCode: number | null; lastResponseMs: number | null
-  sslDaysLeft: number | null; lastError: string | null; createdAt: string | null
+  sslDaysLeft: number | null; lastError: string | null; createdAt: string | null; details?: SiteDetails | null
 }
 interface ApiCheck { checkedAt: string; isUp: boolean; statusCode: number | null; responseMs: number | null; error: string | null }
 interface ApiIncident { id: number; startedAt: string; resolvedAt: string | null; durationMinutes: number | null; cause: string }
-interface ApiSummary { sites: number; up: number; down: number; paused: number; uptime24h: number | null; avgResponseMs24h: number | null; sslExpiringSoon: number }
+interface ApiSummary { sites: number; up: number; down: number; paused: number; uptime24h: number | null; avgResponseMs24h: number | null; sslExpiringSoon: number; issues?: Record<string, number> | null }
 interface ApiMeta { intervals: number[]; defaultInterval: number; maxSites: number }
 
 const user = (u: ApiUser): User => ({ id: u.id, name: u.name, email: u.email })
@@ -54,6 +54,7 @@ function site(s: ApiSite): Site {
     avg_response_ms_24h: s.avgResponseMs24h,
     ssl: { expires_at: expires, days_left: s.sslDaysLeft, expiring_soon: s.sslDaysLeft != null && s.sslDaysLeft <= SSL_WARNING_DAYS },
     created_at: s.createdAt,
+    details: s.details ?? null,
   }
 }
 
@@ -156,6 +157,7 @@ export function createHttpApi(baseUrl: string): Api {
       return {
         sites: s.sites, up: s.up, down: s.down, paused: s.paused,
         uptime_24h: s.uptime24h, avg_response_ms_24h: s.avgResponseMs24h, ssl_expiring_soon: s.sslExpiringSoon,
+        issues: s.issues ?? {},
       } satisfies Summary
     },
     sites: async () => (await request<ApiSite[]>('/sites')).map(site),

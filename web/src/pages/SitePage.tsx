@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, type SiteInput } from '../api'
 import { Modal } from '../components/Modal'
 import { ResponseChart } from '../components/ResponseChart'
+import { HealthPanel } from '../components/HealthPanel'
 import { SiteForm } from '../components/SiteForm'
 import { SslCell } from '../components/SiteTable'
 import { StatusBadge } from '../components/StatusBadge'
@@ -74,6 +75,8 @@ export function SitePage() {
         <div className="tile"><p className="tile-label">SSL certificate</p><p className="tile-value"><SslCell ssl={s.ssl} /></p></div>
         <div className="tile"><p className="tile-label">Last check</p><p className="tile-value small">{timeAgo(s.last_checked_at)}</p><p className="tile-note">{intervalLabel(s.check_interval_minutes)}{s.last_http_status ? ` · HTTP ${s.last_http_status}` : ''}</p></div>
       </section>
+
+      <HealthPanel site={s} />
 
       <section className="panel">
         <h2>Response time, last 24 hours</h2>
