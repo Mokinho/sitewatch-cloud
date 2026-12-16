@@ -1,0 +1,32 @@
+# Render Blueprint: the SiteWatch Cloud .NET 8 API as a free Docker web service.
+# Keys marked generateValue are created by Render; the database URL is pasted in the Render dashboard.
+services:
+  - type: web
+    name: sitewatch-cloud-api
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./src/SiteWatch.Api/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeploy: true
+    buildFilter:
+      paths:
+        - src/**
+        - render.yaml
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      # Neon connection string (postgresql://…?sslmode=require)
+      - key: DATABASE_URL
+        sync: false
+      - key: Jwt__Key
+        generateValue: true
+      - key: Checker__Key
+        generateValue: true
+      - key: Cors__Origins
+        value: https://mokinho.github.io,http://localhost:5173
+      - key: Events__Provider
+        value: log
+      - key: Limits__MaxSites
+        value: "10"

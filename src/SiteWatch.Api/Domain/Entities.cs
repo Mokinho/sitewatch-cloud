@@ -18,7 +18,7 @@ public class Site
     public string Name { get; set; } = "";
     public string Url { get; set; } = "";
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
-    public int CheckIntervalMinutes { get; set; } = 15;
+    public int CheckIntervalMinutes { get; set; } = 20;
     public bool IsActive { get; set; } = true;
 
     /// <summary>Last known state, kept on the site so dashboards don't scan the check history.</summary>

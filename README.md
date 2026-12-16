@@ -34,12 +34,12 @@ The API opens an incident when a site goes down, resolves it when the site comes
 
 | Check | Runs | Catches |
 |---|---|---|
-| Uptime | every 10 min | Down, HTTP errors, timeouts, too many redirects, no HTTPS; re-checks after 30 s before alerting |
-| Page content | every 10 min | Database/PHP/WordPress error pages, suspended hosting, bot-challenge pages, spam injection, a required keyword missing |
-| Speed | every 10 min | Response time split into DNS, connect, TLS, server and download |
-| SSL certificate | every 10 min | Invalid or expiring certificates, old TLS versions |
-| DNS & IP | every 10 min | Missing records; the API flags any IP or nameserver change |
-| Search visibility | every 10 min | `noindex` meta tag or header, robots.txt blocking all crawlers, missing sitemap |
+| Uptime | every 20 min | Down, HTTP errors, timeouts, too many redirects, no HTTPS; re-checks after 30 s before alerting |
+| Page content | every 20 min | Database/PHP/WordPress error pages, suspended hosting, bot-challenge pages, spam injection, a required keyword missing |
+| Speed | every 20 min | Response time split into DNS, connect, TLS, server and download |
+| SSL certificate | every 20 min | Invalid or expiring certificates, old TLS versions |
+| DNS & IP | every 20 min | Missing records; the API flags any IP or nameserver change |
+| Search visibility | every 20 min | `noindex` meta tag or header, robots.txt blocking all crawlers, missing sitemap |
 | Security headers | every 6 h | HSTS, CSP, X-Frame-Options and others, graded A–F; server version leaks |
 | Exposed files | every 6 h | `/.env`, `/.git/config`, backups, `phpinfo`, WordPress user list, `xmlrpc.php` (checked by content, not just status) |
 | Email security | every 6 h | SPF, DMARC policy, common DKIM selectors |
@@ -67,6 +67,14 @@ cd checker && pip install -e . && python -m sitewatch_checker --url https://exam
 | GET | `/health` | — |
 
 Interactive docs: `/swagger`.
+
+## Deploy (free)
+
+1. **Database:** create a Neon project and copy its connection string.
+2. **API:** in Render choose *New → Blueprint*, pick this repo (it reads `render.yaml`), and paste the Neon string into `DATABASE_URL`. Render generates `Jwt__Key` and `Checker__Key`.
+3. **GitHub repo settings:** variable `SITEWATCH_API_URL` = `https://<your-service>.onrender.com/api`, secret `SITEWATCH_CHECKER_KEY` = the `Checker__Key` from Render. The dashboard rebuilds against the API and the scheduled checker starts.
+
+The checker runs every 20 minutes so the free Render instance sleeps between runs and stays within its monthly hours.
 
 ## Security notes
 

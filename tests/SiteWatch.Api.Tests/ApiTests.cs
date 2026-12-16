@@ -210,8 +210,8 @@ public class DashboardTests : IClassFixture<ApiFactory>
     public async Task Meta_lists_intervals()
     {
         var meta = await _f.CreateClient().GetFromJsonAsync<MetaDto>("/api/meta");
-        Assert.Contains(15, meta!.Intervals);
-        Assert.Equal(15, meta.DefaultInterval);
+        Assert.Contains(20, meta!.Intervals);
+        Assert.Equal(20, meta.DefaultInterval);
     }
 
     [Fact]
@@ -231,7 +231,7 @@ public class DashboardTests : IClassFixture<ApiFactory>
     public async Task Edit_pause_and_summary()
     {
         var c = await _f.SignedInClientAsync("edit@example.com");
-        var a = await AddAsync(c, "Alpha", "https://alpha.example", 5);
+        var a = await AddAsync(c, "Alpha", "https://alpha.example", 20);
         var b = await AddAsync(c, "Beta", "https://beta.example");
 
         var patched = await (await c.PatchAsJsonAsync($"/api/sites/{a.Id}", new UpdateSiteDto("Alpha Shop", null, 30, null))).Content.ReadFromJsonAsync<SiteSummaryDto>();
@@ -337,5 +337,21 @@ public class DetailsTests : IClassFixture<ApiFactory>
         var second = DetailsMerger.Merge(first.Json, Details("203.0.113.10", false), DateTimeOffset.UtcNow);
         Assert.Null(second.DnsChange);
         Assert.Equal("pass", DetailsMerger.Statuses(second.Json)["dns"]);
+    }
+}
+
+public class PostgresUrlTests
+{
+    [Fact]
+    public void Converts_neon_urls()
+    {
+        var cs = SiteWatch.Api.Data.PostgresUrl.ToNpgsql("postgresql://faiq:p%40ss@ep-cool-1.ap-southeast-1.aws.neon.tech/sitewatch?sslmode=require&channel_binding=require");
+        Assert.Contains("Host=ep-cool-1.ap-southeast-1.aws.neon.tech", cs);
+        Assert.Contains("Database=sitewatch", cs);
+        Assert.Contains("Username=faiq", cs);
+        Assert.Contains("Password=p@ss", cs);
+        Assert.Contains("SSL Mode=Require", cs);
+        Assert.Equal("Host=x;Database=y", SiteWatch.Api.Data.PostgresUrl.ToNpgsql("Host=x;Database=y"));
+        Assert.Null(SiteWatch.Api.Data.PostgresUrl.ToNpgsql(" "));
     }
 }

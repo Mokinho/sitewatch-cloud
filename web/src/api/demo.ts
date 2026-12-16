@@ -224,7 +224,7 @@ export function createDemoApi(): Api {
     isDemo: true,
 
     async meta() {
-      return { intervals: [5, 10, 15, 30, 60], default_interval: 15, max_sites: 10 }
+      return { intervals: [20, 30, 60], default_interval: 20, max_sites: 10 }
     },
 
     async register() {

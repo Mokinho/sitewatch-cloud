@@ -4,7 +4,7 @@ name: Scheduled checks
 # Needs repository variable SITEWATCH_API_URL and secret SITEWATCH_CHECKER_KEY; skips until they exist.
 on:
   schedule:
-    - cron: "*/10 * * * *"   # fast checks: uptime, content, speed, SEO, SSL, DNS
+    - cron: "*/20 * * * *"   # fast checks: uptime, content, speed, SEO, SSL, DNS
     - cron: "17 */6 * * *"   # deep checks: + headers, exposed files, email, domain expiry
   workflow_dispatch:
     inputs:

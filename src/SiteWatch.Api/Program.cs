@@ -11,7 +11,7 @@ var builder = WebApplication.CreateBuilder(args);
 var config = builder.Configuration;
 
 // Database: Postgres (Neon) in production, in-memory for local dev and tests.
-var connection = config.GetConnectionString("Default");
+var connection = PostgresUrl.ToNpgsql(config.GetConnectionString("Default") ?? config["DATABASE_URL"]);
 builder.Services.AddDbContext<AppDbContext>(o =>
 {
     if (string.IsNullOrWhiteSpace(connection)) o.UseInMemoryDatabase(config["Database:InMemoryName"] ?? "sitewatch");

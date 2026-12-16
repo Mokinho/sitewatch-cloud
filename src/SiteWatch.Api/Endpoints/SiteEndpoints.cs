@@ -13,7 +13,7 @@ public record CreateSiteDto(string Name, string Url, int? CheckIntervalMinutes =
 public record UpdateSiteDto(string? Name, string? Url, int? CheckIntervalMinutes, bool? IsActive);
 public record SiteSummaryDto(
     Guid Id, string Name, string Url, bool? IsUp, DateTimeOffset? LastCheckedAt, double? Uptime24h, int? AvgResponseMs24h, int OpenIncidents,
-    int CheckIntervalMinutes = 15, bool IsActive = true, int? LastStatusCode = null, int? LastResponseMs = null, int? SslDaysLeft = null,
+    int CheckIntervalMinutes = 20, bool IsActive = true, int? LastStatusCode = null, int? LastResponseMs = null, int? SslDaysLeft = null,
     string? LastError = null, DateTimeOffset? CreatedAt = null, JsonElement? Details = null);
 public record CheckDto(DateTimeOffset CheckedAt, bool IsUp, int? StatusCode, int? ResponseMs, int? SslDaysLeft, string? Error, JsonElement? Details);
 public record IncidentDto(long Id, DateTimeOffset StartedAt, DateTimeOffset? ResolvedAt, int? DurationMinutes, string Cause);
@@ -25,8 +25,9 @@ public record MetaDto(int[] Intervals, int DefaultInterval, int MaxSites);
 
 public static class SiteEndpoints
 {
-    public static readonly int[] Intervals = { 5, 10, 15, 30, 60 };
-    public const int DefaultInterval = 15;
+    // The checker runs every 20 minutes on GitHub Actions, which keeps the free API host within its monthly hours.
+    public static readonly int[] Intervals = { 20, 30, 60 };
+    public const int DefaultInterval = 20;
     public const int SslWarningDays = 14;
 
     public static int MaxSites(IConfiguration config) => config.GetValue("Limits:MaxSites", 10);

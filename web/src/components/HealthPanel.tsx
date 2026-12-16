@@ -8,7 +8,7 @@ export function HealthPanel({ site }: { site: Site }) {
     return (
       <section className="panel">
         <h2>Health checks</h2>
-        <p className="muted">{site.is_active ? 'Waiting for the first full check. The checker runs every 10 minutes.' : 'This site is paused.'}</p>
+        <p className="muted">{site.is_active ? 'Waiting for the first full check. The checker runs every 20 minutes.' : 'This site is paused.'}</p>
       </section>
     )
   }
