@@ -42,6 +42,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
 builder.Services.AddAuthorization();
 
 builder.Services.AddScoped<CheckIngestService>();
+builder.Services.AddSingleton<ISiteProbe, SiteProbe>();
 builder.Services.AddSiteEvents(config);
 builder.Services.AddProblemDetails();
 

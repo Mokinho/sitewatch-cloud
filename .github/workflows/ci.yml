@@ -27,6 +27,24 @@ jobs:
           name: test-results
           path: "**/TestResults/*.trx"
 
+  web:
+    name: React dashboard — type-check, test & build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
   docker:
     name: Docker image builds
     runs-on: ubuntu-latest

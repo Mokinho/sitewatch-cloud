@@ -16,12 +16,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         {
             e.HasIndex(u => u.Email).IsUnique();
             e.Property(u => u.Email).HasMaxLength(254).IsRequired();
+            e.Property(u => u.Name).HasMaxLength(120);
         });
 
         b.Entity<Site>(e =>
         {
             e.Property(s => s.Name).HasMaxLength(120).IsRequired();
             e.Property(s => s.Url).HasMaxLength(2048).IsRequired();
+            e.Property(s => s.LastError).HasMaxLength(500);
             e.HasOne(s => s.User).WithMany(u => u.Sites).HasForeignKey(s => s.UserId).OnDelete(DeleteBehavior.Cascade);
             e.HasIndex(s => new { s.UserId, s.Url }).IsUnique();
         });

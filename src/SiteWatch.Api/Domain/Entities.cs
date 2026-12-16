@@ -3,6 +3,7 @@ namespace SiteWatch.Api.Domain;
 public class User
 {
     public Guid Id { get; set; } = Guid.NewGuid();
+    public string Name { get; set; } = "";
     public string Email { get; set; } = "";
     public string PasswordHash { get; set; } = "";
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
@@ -17,10 +18,16 @@ public class Site
     public string Name { get; set; } = "";
     public string Url { get; set; } = "";
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public int CheckIntervalMinutes { get; set; } = 15;
+    public bool IsActive { get; set; } = true;
 
     /// <summary>Last known state, kept on the site so dashboards don't scan the check history.</summary>
     public bool? IsUp { get; set; }
     public DateTimeOffset? LastCheckedAt { get; set; }
+    public int? LastStatusCode { get; set; }
+    public int? LastResponseMs { get; set; }
+    public int? SslDaysLeft { get; set; }
+    public string? LastError { get; set; }
 
     public List<Check> Checks { get; set; } = new();
     public List<Incident> Incidents { get; set; } = new();

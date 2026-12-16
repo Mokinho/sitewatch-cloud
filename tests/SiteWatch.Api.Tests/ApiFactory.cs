@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using SiteWatch.Api.Endpoints;
 using SiteWatch.Api.Events;
+using SiteWatch.Api.Services;
 
 namespace SiteWatch.Api.Tests;
 
@@ -16,11 +17,20 @@ public class RecordingPublisher : IEventPublisher
     public Task PublishAsync(SiteEvent e, CancellationToken ct = default) { lock (Events) Events.Add(e); return Task.CompletedTask; }
 }
 
+/// <summary>Stands in for real network checks so tests are fast and offline.</summary>
+public class FakeProbe : ISiteProbe
+{
+    public CheckResultDto? Next { get; set; }
+    public Task<CheckResultDto> ProbeAsync(Guid siteId, string url, CancellationToken ct = default) =>
+        Task.FromResult((Next ?? new CheckResultDto(siteId, DateTimeOffset.UtcNow, true, 200, 123, 60, null)) with { SiteId = siteId });
+}
+
 /// <summary>Spins up the real API in memory with its own database for each test class.</summary>
 public class ApiFactory : WebApplicationFactory<Program>
 {
     public const string CheckerKey = "test-checker-key";
     public RecordingPublisher Publisher { get; } = new();
+    public FakeProbe Probe { get; } = new();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -30,6 +40,7 @@ public class ApiFactory : WebApplicationFactory<Program>
         builder.ConfigureTestServices(s =>
         {
             s.AddSingleton<IEventPublisher>(Publisher);
+            s.AddSingleton<ISiteProbe>(Probe);
         });
     }
 

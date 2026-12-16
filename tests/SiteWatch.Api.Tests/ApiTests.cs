@@ -185,3 +185,104 @@ public class UnitTests
         Assert.NotEqual(a, WebhookEventPublisher.Sign("{\"x\":2}", "secret"));
     }
 }
+
+public class DashboardTests : IClassFixture<ApiFactory>
+{
+    private readonly ApiFactory _f;
+    public DashboardTests(ApiFactory f) => _f = f;
+
+    private static async Task<SiteSummaryDto> AddAsync(HttpClient c, string name, string url, int? interval = null)
+    {
+        var res = await c.PostAsJsonAsync("/api/sites", new CreateSiteDto(name, url, interval));
+        res.EnsureSuccessStatusCode();
+        return (await res.Content.ReadFromJsonAsync<SiteSummaryDto>())!;
+    }
+
+    [Fact]
+    public async Task Register_with_name_returns_the_user()
+    {
+        var res = await _f.CreateClient().PostAsJsonAsync("/api/auth/register", new RegisterDto("named@example.com", "long-enough-password", "Faiq"));
+        var token = await res.Content.ReadFromJsonAsync<TokenDto>();
+        Assert.Equal("Faiq", token!.User.Name);
+    }
+
+    [Fact]
+    public async Task Meta_lists_intervals()
+    {
+        var meta = await _f.CreateClient().GetFromJsonAsync<MetaDto>("/api/meta");
+        Assert.Contains(15, meta!.Intervals);
+        Assert.Equal(15, meta.DefaultInterval);
+    }
+
+    [Fact]
+    public async Task Rejects_private_addresses_and_bad_intervals()
+    {
+        var c = await _f.SignedInClientAsync("guard@example.com");
+        foreach (var url in new[] { "http://127.0.0.1", "http://localhost:8080", "http://169.254.169.254/latest", "http://10.0.0.5", "http://[::1]/" })
+        {
+            var res = await c.PostAsJsonAsync("/api/sites", new CreateSiteDto("Internal", url));
+            Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
+        }
+        var odd = await c.PostAsJsonAsync("/api/sites", new CreateSiteDto("Odd", "https://odd.example", 7));
+        Assert.Equal(HttpStatusCode.BadRequest, odd.StatusCode);
+    }
+
+    [Fact]
+    public async Task Edit_pause_and_summary()
+    {
+        var c = await _f.SignedInClientAsync("edit@example.com");
+        var a = await AddAsync(c, "Alpha", "https://alpha.example", 5);
+        var b = await AddAsync(c, "Beta", "https://beta.example");
+
+        var patched = await (await c.PatchAsJsonAsync($"/api/sites/{a.Id}", new UpdateSiteDto("Alpha Shop", null, 30, null))).Content.ReadFromJsonAsync<SiteSummaryDto>();
+        Assert.Equal("Alpha Shop", patched!.Name);
+        Assert.Equal(30, patched.CheckIntervalMinutes);
+
+        await c.PatchAsJsonAsync($"/api/sites/{b.Id}", new UpdateSiteDto(null, null, null, false));
+        var targets = await _f.CheckerClient().GetFromJsonAsync<List<TargetDto>>("/api/checker/targets");
+        Assert.Contains(targets!, t => t.SiteId == a.Id);
+        Assert.DoesNotContain(targets!, t => t.SiteId == b.Id);
+
+        var paused = await c.PostAsync($"/api/sites/{b.Id}/check", null);
+        Assert.Equal(HttpStatusCode.Conflict, paused.StatusCode);
+
+        var summary = await c.GetFromJsonAsync<SummaryDto>("/api/summary");
+        Assert.Equal(2, summary!.Sites);
+        Assert.Equal(1, summary.Paused);
+    }
+
+    [Fact]
+    public async Task Check_now_stores_the_result_and_takes_site_out_of_the_due_list()
+    {
+        var c = await _f.SignedInClientAsync("now@example.com");
+        var site = await AddAsync(c, "Now", "https://now.example");
+        _f.Probe.Next = new CheckResultDto(site.Id, DateTimeOffset.UtcNow, true, 200, 240, 9, null);
+
+        var after = await (await c.PostAsync($"/api/sites/{site.Id}/check", null)).Content.ReadFromJsonAsync<SiteSummaryDto>();
+        Assert.True(after!.IsUp);
+        Assert.Equal(200, after.LastStatusCode);
+        Assert.Equal(9, after.SslDaysLeft);
+
+        var targets = await _f.CheckerClient().GetFromJsonAsync<List<TargetDto>>("/api/checker/targets");
+        Assert.DoesNotContain(targets!, t => t.SiteId == site.Id);
+
+        var history = await c.GetFromJsonAsync<List<CheckDto>>($"/api/sites/{site.Id}/checks?hours=24");
+        Assert.Single(history!);
+        var summary = await c.GetFromJsonAsync<SummaryDto>("/api/summary");
+        Assert.Equal(1, summary!.SslExpiringSoon);
+        _f.Probe.Next = null;
+    }
+
+    [Theory]
+    [InlineData("8.8.8.8", true)]
+    [InlineData("10.1.2.3", false)]
+    [InlineData("172.20.0.1", false)]
+    [InlineData("192.168.1.1", false)]
+    [InlineData("169.254.169.254", false)]
+    [InlineData("100.64.0.1", false)]
+    [InlineData("::1", false)]
+    [InlineData("fd00::1", false)]
+    [InlineData("2606:4700:4700::1111", true)]
+    public void Public_address_check(string ip, bool expected) =>
+        Assert.Equal(expected, SiteProbe.IsPublic(System.Net.IPAddress.Parse(ip)));
+}

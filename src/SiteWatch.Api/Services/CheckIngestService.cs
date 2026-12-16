@@ -41,6 +41,10 @@ public class CheckIngestService(AppDbContext db, IEventPublisher events)
             });
             site.IsUp = r.IsUp;
             site.LastCheckedAt = r.CheckedAt;
+            site.LastStatusCode = r.StatusCode;
+            site.LastResponseMs = r.ResponseMs;
+            site.LastError = r.Error is { Length: > 500 } le ? le[..500] : r.Error;
+            if (r.SslDaysLeft.HasValue) site.SslDaysLeft = r.SslDaysLeft;
 
             if (!r.IsUp && !open.ContainsKey(site.Id))
             {
